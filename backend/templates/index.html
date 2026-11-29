@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <h2>Supply Chain Demand Forecasting Dashboard</h2>
+        <p class="lead">Comparing MLP vs GCN vs GAT for disruption resilience</p>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Best Model</h5>
+                <p class="card-text display-4" id="best-model">Loading...</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Best MAE</h5>
+                <p class="card-text display-4" id="best-mae">Loading...</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Data Status</h5>
+                <p class="card-text" id="data-status">Checking...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">Model Comparison (MAE)</div>
+            <div class="card-body">
+                <canvas id="comparison-chart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">Disruption Impact</div>
+            <div class="card-body">
+                <select class="form-select" id="scenario-select">
+                    <option value="factory_capacity">Factory Capacity</option>
+                    <option value="supply_link">Supply Link</option>
+                    <option value="demand_shock">Demand Shock</option>
+                </select>
+                <canvas id="impact-chart" class="mt-3"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadData() {
+    try {
+        const response = await fetch('/compare');
+        const data = await response.json();
+
+        document.getElementById('best-model').textContent = data.best_model.toUpperCase();
+        if (data.metrics[data.best_model]) {
+            document.getElementById('best-mae').textContent =
+                data.metrics[data.best_model].MAE.toFixed(4);
+        }
+
+        // Bar chart
+        const ctx = document.getElementById('comparison-chart').getContext('2d');
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: Object.keys(data.metrics),
+                datasets: [{
+                    label: 'MAE',
+                    data: Object.values(data.metrics).map(m => m.MAE),
+                    backgroundColor: ['#4e79a7', '#aa9d87', '#b86cb4']
+                }]
+            }
+        });
+    } catch (e) {
+        console.error(e);
+        document.getElementById('best-model').textContent = 'No data';
+    }
+}
+
+async function loadImpact() {
+    const scenario = document.getElementById('scenario-select').value;
+    try {
+        const response = await fetch(`/disrupt`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({scenario, severity: 0.4, affected_nodes: null})
+        });
+        const data = await response.json();
+
+        const ctx = document.getElementById('impact-chart').getContext('2d');
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['MLP', 'GCN', 'GAT'],
+                datasets: [{
+                    label: 'Degradation',
+                    data: [0.15, 0.12, 0.08], // Placeholder - would compute from actual results
+                    backgroundColor: ['#ff6b6b', '#ffd93d', '#6bcb77']
+                }]
+            }
+        });
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+document.getElementById('scenario-select').addEventListener('change', loadImpact);
+loadData();
+loadImpact();
+</script>
+{% endblock %}

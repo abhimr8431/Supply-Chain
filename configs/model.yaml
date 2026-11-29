@@ -1,0 +1,37 @@
+# Shared model hyperparameters
+
+# Input window size (number of past weeks)
+window_in: 12
+
+# Prediction horizon (number of future weeks)
+window_out: 4
+
+# Common settings
+training:
+  epochs: 100
+  lr: 0.001
+  weight_decay: 0.00001
+  batch_size: 32
+  early_stopping_patience: 15
+  seeds: [42, 43, 44, 45, 46]  # 5 seeds for statistical significance
+
+# MLP configuration
+mlp:
+  hidden_dims: [64, 128]
+  dropout: 0.2
+  activation: "relu"
+
+# GCN configuration
+gcn:
+  hidden_dim: 64
+  num_layers: 3
+  dropout: 0.2
+  activation: "relu"
+
+# GAT configuration
+gat:
+  hidden_dim: 64
+  num_layers: 2
+  num_heads: 8
+  dropout: 0.2
+  activation: "relu"

@@ -1,0 +1,39 @@
+# DataCo Smart Supply Chain Dataset Configuration
+dataset:
+  name: "DataCo Smart Supply Chain for Big Data Analysis"
+  kaggle_slug: "shashwatwork/dataco-smart-supply-chain-for-big-data-analysis"
+
+# Alternative download mirrors (public URLs if available)
+mirrors: []
+
+# Expected file after extraction
+expected_filename: "Dataset.csv"
+expected_columns:
+  - "Order Id"
+  - "Order Date"
+  - "Product Id"
+  - "Product Name"
+  - "Category Id"
+  - "Category"
+  - "Department"
+  - "Order Qty"
+  - "Order Country"
+  - "Order Region"
+  - "Order Warehouse"
+
+# Encoding settings
+file_encoding: "latin-1"  # DataCo CSV uses latin-1, not UTF-8
+
+# License (from Kaggle datasets)
+license: "CC0 1.0 Universal (Public Domain Dedication)"
+
+# Synthetic data generation parameters (fallback)
+synthetic:
+  n_products: 150
+  n_categories: 10
+  n_departments: 5
+  n_markets: 8
+  n_factories: 12
+  n_suppliers: 25
+  n_weeks: 156  # ~3 years
+  seed: 42

@@ -1,0 +1,37 @@
+# Disruption Simulation Scenarios
+
+# Scenario types (applied to TEST period only, no retraining)
+scenarios:
+  factory_capacity:
+    description: "Factory capacity reduction propagated to dependent products"
+    severities: [0.20, 0.40, 0.60, 0.80]  # 20%, 40%, 60%, 80% reduction
+
+  supply_link:
+    description: "Remove k% of supplier->factory edges"
+    severities: [0.10, 0.25, 0.40, 0.50]  # 10%, 25%, 40%, 50% edge removal
+
+  demand_shock:
+    description: "Spike or drop on selected products"
+    severities: [0.5, 1.0, 1.5, 2.0]  # 50%, 100%, 150%, 200% demand multiplier
+    types: ["spike", "drop"]  # up or down
+
+  combined:
+    description: "Combination of factory capacity + demand shock"
+    factory_severities: [0.40, 0.60]
+    demand_multipliers: [1.0, 1.5]
+
+# Graph construction parameters
+graph:
+  product_cooccurrence_window: 4  # weeks to look back for co-occurrence
+  same_category_distance: 1.0  # edge weight for same category
+  same_department_distance: 0.5  # edge weight for same department
+  cooccurrence_weight: 0.3
+
+# Synthetic overlay generation
+synthetic_overlay:
+  products_per_factory: 8  # average products per factory
+  factories_per_supplier: 3  # average factories per supplier
+  seed: 123
+
+# Random seeds for reproducibility
+seed: 777

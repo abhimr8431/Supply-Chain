@@ -1,0 +1,19 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: scgnn-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+    environment:
+      PYTHONUNBUFFERED: "1"
+    restart: unless-stopped
+
+  # For production, use the backend templates (no separate frontend needed)
+  # frontend:
+  #   build: .
+  #   ports: ["5173:5173"]
