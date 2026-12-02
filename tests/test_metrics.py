@@ -39,7 +39,7 @@ class TestMetrics:
         """RMSE calculation for known values."""
         y_true = torch.tensor([0.0, 0.0, 0.0])
         y_pred = torch.tensor([3.0, 4.0, 0.0])
-        assert rmse(y_true, y_pred) == pytest.approx(5.0 / 3.0)
+        assert rmse(y_true, y_pred) == pytest.approx((25.0 / 3.0) ** 0.5)
 
     def test_mape_identical(self):
         """MAPE should be 0 for identical predictions."""

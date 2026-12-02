@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.graph.builder import (
-    load_graph, build_node_features, build_edge_index,
+    load_graph, build_node_features, build_edge_index, build_edge_attr,
     check_no_isolated_nodes, validate_graph
 )
 
@@ -36,15 +36,15 @@ class TestGraphBuilder:
     @pytest.fixture
     def sample_edges(self):
         return pd.DataFrame({
-            'source': [1, 2, 3, 1, 101, 2],
-            'target': [2, 3, 1, 101, 102, 101],
-            'weight': [1.0, 0.5, 0.8, 0.5, 0.7, 0.3],
-            'relationship': ['co_occurrence', 'same_category', 'co_occurrence', 'manufactures', 'supplies', 'manufactures']
+            'source': [1, 2, 3, 1, 101, 2, 201],
+            'target': [2, 3, 1, 101, 102, 101, 101],
+            'weight': [1.0, 0.5, 0.8, 0.5, 0.7, 0.3, 0.9],
+            'relationship': ['co_occurrence', 'same_category', 'co_occurrence', 'manufactures', 'supplies', 'manufactures', 'supplies']
         })
 
     def test_build_node_features_shape(self, sample_nodes):
         """Test node feature matrix has correct shape."""
-        node_to_idx = {row['id']: i for i, row in enumerate(sample_nodes.iterrows())}
+        node_to_idx = {nid: i for i, nid in enumerate(sample_nodes['id'].tolist())}
         x = build_node_features(sample_nodes, node_to_idx)
 
         assert x.shape[0] == len(sample_nodes)
@@ -52,7 +52,7 @@ class TestGraphBuilder:
 
     def test_build_edge_index_shape(self, sample_edges, sample_nodes):
         """Test edge index tensor has correct shape."""
-        node_to_idx = {row['id']: i for i, row in enumerate(sample_nodes.iterrows())}
+        node_to_idx = {nid: i for i, nid in enumerate(sample_nodes['id'].tolist())}
         edge_index = build_edge_index(sample_edges, node_to_idx)
 
         assert edge_index.dim() == 2
@@ -69,7 +69,7 @@ class TestGraphBuilder:
 
     def test_build_edge_index_no_self_loops_automatically(self, sample_edges, sample_nodes):
         """Test that self-loops are not added automatically."""
-        node_to_idx = {row['id']: i for i, row in enumerate(sample_nodes.iterrows())}
+        node_to_idx = {nid: i for i, nid in enumerate(sample_nodes['id'].tolist())}
         edge_index = build_edge_index(sample_edges, node_to_idx)
 
         # Check no self-loops in original data
@@ -106,7 +106,7 @@ class TestGraphBuilder:
 
     def test_check_isolated_nodes_no_isolation(self, sample_edges, sample_nodes):
         """Test that all nodes are connected in sample data."""
-        node_to_idx = {row['id']: i for i, row in enumerate(sample_nodes.iterrows())}
+        node_to_idx = {nid: i for i, nid in enumerate(sample_nodes['id'].tolist())}
         edge_index = build_edge_index(sample_edges, node_to_idx)
 
         isolated = check_no_isolated_nodes(edge_index, len(sample_nodes))
@@ -116,12 +116,12 @@ class TestGraphBuilder:
 
     def test_node_feature_encoding(self, sample_nodes):
         """Test that node types are properly encoded in features."""
-        node_to_idx = {row['id']: i for i, row in enumerate(sample_nodes.iterrows())}
+        node_to_idx = {nid: i for i, nid in enumerate(sample_nodes['id'].tolist())}
         x = build_node_features(sample_nodes, node_to_idx)
 
-        # First 4 columns should be one-hot for 4 types (product, factory, supplier, ...)
+        # First 3 columns should be one-hot for 3 types (factory, product, supplier)
         # Each row should sum to 1 for the type portion
-        type_portion = x[:, :4]
+        type_portion = x[:, :3]
         assert torch.allclose(type_portion.sum(dim=1), torch.ones(len(sample_nodes)))
 
 

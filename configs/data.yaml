@@ -1,39 +1,91 @@
-# DataCo Smart Supply Chain Dataset Configuration
+# India Supply Chain Demand Forecasting Dataset Configuration
+# All external URLs, slugs, and parameters are configured here (never hard-coded in scripts).
+
 dataset:
-  name: "DataCo Smart Supply Chain for Big Data Analysis"
-  kaggle_slug: "shashwatwork/dataco-smart-supply-chain-for-big-data-analysis"
+  name: "India Supply Chain Demand Dataset"
+  description: "Real Indian geographic locations & weather with synthetic supply chain demand"
+  license: "MIT (synthetic demand & topology); CC BY 4.0 (DataMeet GeoJSON); CC BY 4.0 (Open-Meteo)"
+  data_source: "hybrid_real_geo_synthetic_demand"
+  expected_filename: "india_demand.parquet"
 
-# Alternative download mirrors (public URLs if available)
-mirrors: []
+# 1. Open Government Data Platform India (data.gov.in)
+data_gov_in:
+  enabled: true
+  api_base_url: "https://api.data.gov.in/resource"
+  api_key_env: "DATA_GOV_IN_API_KEY"
+  # Optional resource UUIDs from data.gov.in (e.g., GSDP, IIP, Major Port Traffic)
+  resources: []
+  timeout_seconds: 20
 
-# Expected file after extraction
-expected_filename: "Dataset.csv"
-expected_columns:
-  - "Order Id"
-  - "Order Date"
-  - "Product Id"
-  - "Product Name"
-  - "Category Id"
-  - "Category"
-  - "Department"
-  - "Order Qty"
-  - "Order Country"
-  - "Order Region"
-  - "Order Warehouse"
+# 2. Kaggle datasets (requires ~/.kaggle/kaggle.json or KAGGLE_USERNAME / KAGGLE_KEY)
+kaggle:
+  enabled: true
+  slug: "shandeep777/retail-supply-chain-sales-dataset"
+  fallback_slug: "shashwatwork/dataco-smart-supply-chain-for-big-data-analysis"
+  expected_filename: "Dataset.csv"
 
-# Encoding settings
-file_encoding: "latin-1"  # DataCo CSV uses latin-1, not UTF-8
+# 3. Public Geographic & Weather Context Data (free, no API key required)
+geo:
+  states_geojson_url: "https://raw.githubusercontent.com/datameet/maps/master/website/docs/data/geojson/states.geojson"
+  states_geojson_path: "data/geo/india_states.geojson"
+  source_name: "Data{Meet} India Community Maps (derived from Survey of India / Census boundaries)"
+  license: "CC BY 4.0"
 
-# License (from Kaggle datasets)
-license: "CC0 1.0 Universal (Public Domain Dedication)"
+weather:
+  enabled: false
+  open_meteo_url: "https://archive-api.open-meteo.com/v1/archive"
+  source_name: "Open-Meteo Historical Weather Archive"
+  license: "CC BY 4.0"
+  start_date: "2022-01-01"
+  end_date: "2024-12-31"
+  regional_coords:
+    North: {lat: 28.6139, lon: 77.2090}
+    South: {lat: 13.0827, lon: 80.2707}
+    West: {lat: 19.0760, lon: 72.8777}
+    East: {lat: 22.5726, lon: 88.3639}
+    Central: {lat: 23.2599, lon: 77.4126}
+    Northeast: {lat: 26.1445, lon: 91.7362}
 
-# Synthetic data generation parameters (fallback)
+# 3b. Indian Marketing & Promotional Campaign Context (primary demand driver)
+marketing:
+  enabled: true
+  source_name: "Indian Retail Marketing & Promotional Calendar (synthetic campaign spend & discounts)"
+  license: "MIT"
+  campaigns:
+    4: {name: "Republic Day Mega Sale", spend_index: 1.65, discount_pct: 25.0}
+    10: {name: "Holi Color & Festive Offer", spend_index: 1.40, discount_pct: 15.0}
+    15: {name: "Eid Festive Campaign", spend_index: 1.50, discount_pct: 18.0}
+    19: {name: "Summer Clearance Drive", spend_index: 1.35, discount_pct: 20.0}
+    33: {name: "Independence Day Freedom Sale", spend_index: 1.60, discount_pct: 25.0}
+    36: {name: "Ganesh Chaturthi Regional Promo", spend_index: 1.35, discount_pct: 15.0}
+    40: {name: "Navratri / Dussehra Campaign", spend_index: 1.70, discount_pct: 22.0}
+    41: {name: "Big Billion / Great Indian Sale", spend_index: 2.10, discount_pct: 35.0}
+    43: {name: "Diwali Dhamaka Mega Campaign", spend_index: 2.30, discount_pct: 30.0}
+    48: {name: "Wedding Season Brand Push", spend_index: 1.45, discount_pct: 15.0}
+    52: {name: "Year-End Clearance", spend_index: 1.55, discount_pct: 25.0}
+
+# 4. Primary Indian Supply Chain Output Paths
+indian_supply_chain:
+  config_file: "configs/data_india.yaml"
+  nodes_file: "data/raw/india_nodes.csv"
+  edges_file: "data/raw/india_edges.csv"
+  demand_file: "data/raw/india_demand.parquet"
+  marketing_file: "data/raw/india_marketing.csv"
+  rainfall_file: "data/raw/india_rainfall.csv"
+  processed_dir: "data/processed"
+
+# Synthetic generation parameters (used when real Indian SKU-level demand is unavailable)
 synthetic:
   n_products: 150
-  n_categories: 10
-  n_departments: 5
-  n_markets: 8
-  n_factories: 12
-  n_suppliers: 25
-  n_weeks: 156  # ~3 years
+  n_categories: 8
+  n_departments: 4
+  n_markets: 45
+  n_factories: 15
+  n_warehouses: 12
+  n_ports: 9
+  n_suppliers: 8
+  n_weeks: 156  # 3 years of weekly data
+  start_date: "2022-01-03"
   seed: 42
+
+file_encoding: "utf-8"

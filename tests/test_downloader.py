@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for download script with mocked network."""
+"""Tests for Phase 0 data acquisition script with mocked network."""
 
-import pytest
+import json
 import sys
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -12,92 +14,82 @@ import scripts.download_data as downloader
 
 
 class TestDownloader:
-    """Tests for data downloader."""
-
-    @pytest.fixture
-    def config(self):
-        return {
-            'dataset': {
-                'kaggle_slug': 'test/dataset',
-                'expected_filename': 'Dataset.csv',
-                'expected_columns': ['Order Id', 'Order Date', 'Product Id']
-            },
-            'mirrors': [],
-            'license': 'CC0'
-        }
+    """Tests for Phase 0 Indian dataset downloader."""
 
     def test_load_config(self):
-        """Test config loading."""
+        """Test config loading from configs/data.yaml."""
         config = downloader.load_config()
-        assert 'dataset' in config
-        assert 'kaggle_slug' in config['dataset']
-        assert config['dataset']['kaggle_slug'] == 'shashwatwork/dataco-smart-supply-chain-for-big-data-analysis'
+        assert "dataset" in config
+        assert "kaggle" in config
+        assert "geo" in config
+        assert "weather" in config
+        assert "indian_supply_chain" in config
+        assert config["kaggle"]["slug"] == "shandeep777/retail-supply-chain-sales-dataset"
 
     def test_compute_sha256(self, tmp_path):
         """Test SHA256 computation."""
         test_file = tmp_path / "test.txt"
-        test_file.write_text("hello world")
-
+        test_file.write_text("hello world", encoding="utf-8")
         checksum = downloader.compute_sha256(test_file)
-
-        # SHA256 of "hello world"
         assert checksum == "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
 
-    def test_validate_csv_columns(self, tmp_path, config):
-        """Test column validation."""
+    def test_validate_file_csv_and_missing_cols(self, tmp_path):
+        """Test CSV validation for valid and missing columns."""
         test_file = tmp_path / "test.csv"
-        test_file.write_text("Order Id,Order Date,Product Id,Category\n1,2020-01-01,100,Test\n")
-
-        valid = downloader.validate_csv_columns(test_file, config['dataset']['expected_columns'])
-        assert valid is True
-
-    def test_validate_csv_columns_missing(self, tmp_path, config):
-        """Test column validation with missing columns."""
-        test_file = tmp_path / "test.csv"
-        test_file.write_text("Order Id,Product Id\n1,100\n")
-
-        valid = downloader.validate_csv_columns(test_file, config['dataset']['expected_columns'])
-        assert valid is False
+        test_file.write_text("id,name,type,lat,lon\n1,Mumbai,market,19.07,72.87\n", encoding="utf-8")
+        assert downloader.validate_file(test_file, ["id", "name", "type"]) is True
+        assert downloader.validate_file(test_file, ["id", "missing_col"]) is False
+        assert downloader.validate_file(tmp_path / "nonexistent.csv") is False
 
     def test_check_kaggle_credentials_env(self, monkeypatch):
-        """Test credentials from env vars."""
-        monkeypatch.setenv('KAGGLE_USERNAME', 'testuser')
-        monkeypatch.setenv('KAGGLE_KEY', 'testkey')
+        """Test credentials detection from env vars."""
+        monkeypatch.setenv("KAGGLE_USERNAME", "testuser")
+        monkeypatch.setenv("KAGGLE_KEY", "testkey")
+        assert downloader.check_kaggle_credentials() is True
 
-        creds = downloader.check_kaggle_credentials()
-        assert creds is not None
-        assert creds == ('testuser', 'testkey')
-
-    def test_check_kaggle_credentials_missing(self, monkeypatch):
+    def test_check_kaggle_credentials_missing(self, monkeypatch, tmp_path):
         """Test no credentials available."""
-        monkeypatch.delenv('KAGGLE_USERNAME', raising=False)
-        monkeypatch.delenv('KAGGLE_KEY', raising=False)
+        monkeypatch.delenv("KAGGLE_USERNAME", raising=False)
+        monkeypatch.delenv("KAGGLE_KEY", raising=False)
+        with patch("pathlib.Path.home", return_value=tmp_path):
+            assert downloader.check_kaggle_credentials() is False
 
-        # Mock home directory to avoid finding kaggle.json
-        with patch('pathlib.Path.home', return_value=Path(tmp_path_factory := "/tmp/test_home")):
-            creds = downloader.check_kaggle_credentials()
-            assert creds is None
+    def test_kaggle_download_import_error(self, monkeypatch):
+        """Test graceful fallback when kagglehub is unavailable."""
+        monkeypatch.setenv("KAGGLE_USERNAME", "testuser")
+        monkeypatch.setenv("KAGGLE_KEY", "testkey")
+        monkeypatch.setitem(sys.modules, "kagglehub", None)
+        config = {"kaggle": {"enabled": True, "slug": "test/dataset"}}
+        assert downloader.try_kaggle_download(config) is False
 
-    def test_kaggle_hub_download_import_error(self, config, monkeypatch):
-        """Test fallback when kagglehub not installed."""
-        monkeypatch.setattr('sys.modules', {'kagglehub': None})
+    def test_datagov_in_skipped_without_key(self, monkeypatch):
+        """Test data.gov.in skips cleanly when API key is absent."""
+        monkeypatch.delenv("DATA_GOV_IN_API_KEY", raising=False)
+        config = {"data_gov_in": {"enabled": True, "api_key_env": "DATA_GOV_IN_API_KEY", "resources": [{"id": "abc"}]}}
+        ok, files = downloader.try_datagov_in(config)
+        assert ok is False
+        assert files == []
 
-        # kagglehub import should fail, fallback to API
-        result = downloader.try_kaggle_hub_download(config)
-        assert result is False or result is True  # Either works or fails gracefully
+    def test_download_india_geojson_mocked(self, monkeypatch, tmp_path):
+        """Test GeoJSON download with mocked HTTP response."""
+        fake_geo = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"ST_NM": "Maharashtra"}}]}
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = fake_geo
+        mock_resp.raise_for_status.return_value = None
 
-    def test_http_download_no_mirrors(self, config):
-        """Test HTTP download with no mirrors."""
-        result = downloader.try_http_download(config)
-        assert result is False
+        monkeypatch.setattr(downloader, "PROJECT_ROOT", tmp_path)
+        monkeypatch.setattr("requests.get", lambda *a, **k: mock_resp)
 
-    def test_dry_run_check(self, monkeypatch):
-        """Test dry run without errors."""
-        monkeypatch.setattr('requests.get', lambda *a, **k: MagicMock(status_code=200))
-        monkeypatch.setattr('pathlib.Path.home', lambda: Path("/tmp"))
+        cfg = {"geo": {"states_geojson_url": "https://example.com/states.geojson", "states_geojson_path": "data/geo/india_states.geojson"}}
+        ok, status = downloader.download_india_geojson(cfg, force=True)
+        assert ok is True
+        assert status == "real_downloaded"
+        assert json.loads((tmp_path / "data/geo/india_states.geojson").read_text(encoding="utf-8")) == fake_geo
 
-        # Should not raise
-        downloader.dry_run_check()
+    def test_dry_run_cli(self, monkeypatch):
+        """Test --dry-run CLI flag exits 0."""
+        monkeypatch.setattr(sys, "argv", ["download_data.py", "--dry-run"])
+        assert downloader.main() == 0
 
 
 if __name__ == "__main__":

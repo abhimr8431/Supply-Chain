@@ -1,38 +1,47 @@
-# Makefile for Supply Chain Demand Forecasting Project
+# Makefile for India Supply Chain Demand Forecasting Project
 
-.PHONY: data train api ui test clean install help
+.PHONY: data data-india train train-india api ui test test-india clean install help
 
 # Default target
 help:
-	@echo "Supply Chain Demand Forecasting"
-	@echo "================================"
-	@echo "make data    - Download dataset (Phase 0)"
-	@echo "make train   - Train all models"
-	@echo "make api     - Start FastAPI backend"
-	@echo "make ui      - Start React frontend"
-	@echo "make test    - Run tests"
-	@echo "make clean   - Clean artifacts"
-	@echo "make install - Install dependencies"
+	@echo "India Supply Chain Demand Forecasting"
+	@echo "========================================"
+	@echo "make data         - Download/generate dataset"
+	@echo "make data-india   - Generate India-specific graph data"
+	@echo "make train        - Train all models"
+	@echo "make train-india  - Train with India data"
+	@echo "make api          - Start FastAPI backend"
+	@echo "make ui           - Start React frontend"
+	@echo "make test         - Run all tests"
+	@echo "make test-india   - Run India-specific tests"
+	@echo "make clean        - Clean artifacts"
+	@echo "make install      - Install dependencies"
 
 # Install dependencies
 install:
 	pip install -r requirements.txt
 
-# Download dataset
-data:
-	python scripts/download_data.py
+# Download/generate dataset (default: India-specific)
+data: data-india
 
-# Download with force
+# Generate India-specific graph data
+data-india:
+	python scripts/download_data.py --source india
+
+# Download with force regeneration
 data-force:
-	python scripts/download_data.py --force
+	python scripts/download_data.py --source india --force
+
+# Generate generic synthetic data
+data-synthetic:
+	python scripts/download_data.py --source synthetic
 
 # Train models
 train:
 	python -m src.training.train
 
-# Train with synthetic data
-train-synthetic:
-	python scripts/download_data.py --source synthetic
+# Train with India data
+train-india: data-india
 	python -m src.training.train
 
 # Start backend API
@@ -43,9 +52,13 @@ api:
 ui:
 	cd frontend && npm install && npm run dev
 
-# Run tests
+# Run all tests
 test:
 	pytest tests/ -v --cov=src
+
+# Run India-specific tests
+test-india:
+	pytest tests/test_india_graph.py -v
 
 # Run tests with coverage
 test-cov:

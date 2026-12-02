@@ -1,4 +1,4 @@
-FROM python:3.10-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
@@ -11,15 +11,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-# Install CPU-only PyTorch from main PyPI index (stable wheels)
-RUN pip install --no-cache-dir \
-    "torch>=2.4.0,<2.6" \
-    --extra-index-url https://download.pytorch.org/whl/cpu
+RUN pip install --upgrade pip --default-timeout=1000
+
+# Install CPU-only PyTorch first (kept separate so PyG resolves against it)
+RUN pip install --no-cache-dir "torch>=2.4.0" \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
+    --default-timeout=1000
 
 COPY requirements.txt .
 
-# Install remaining project dependencies.
-RUN pip install --no-cache-dir -r requirements.txt
+# All other deps (torch-geometric is pure-python now; no compiled extensions needed)
+RUN pip install --no-cache-dir -r requirements.txt --default-timeout=1000
 
 COPY . .
 

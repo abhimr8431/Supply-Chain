@@ -6,7 +6,8 @@ Uses GCNConv layers to propagate information across the graph.
 
 import torch
 import torch.nn as nn
-from torch_geometric.nn import GCNConv, global_mean_pool
+import torch.nn.functional as F
+from torch_geometric.nn import GCNConv
 from typing import Optional, List
 
 
@@ -31,26 +32,25 @@ class GCN(nn.Module):
         self.hidden_dim = hidden_dim
         self.num_layers = num_layers
         self.out_dim = out_dim
+        self.dropout_rate = dropout
 
-        # Build GCN layers
+        # Build GCN layers (no BatchNorm - use LayerNorm instead)
         self.convs = nn.ModuleList()
-        self.bns = nn.ModuleList()
-        self.dropouts = nn.ModuleList()
+        self.norms = nn.ModuleList()
 
         # First layer
         self.convs.append(GCNConv(in_dim, hidden_dim))
-        self.bns.append(nn.BatchNorm1d(hidden_dim))
-        self.dropouts.append(nn.Dropout(dropout))
+        self.norms.append(nn.LayerNorm(hidden_dim))
 
         # Hidden layers
         for _ in range(num_layers - 2):
             self.convs.append(GCNConv(hidden_dim, hidden_dim))
-            self.bns.append(nn.BatchNorm1d(hidden_dim))
-            self.dropouts.append(nn.Dropout(dropout))
+            self.norms.append(nn.LayerNorm(hidden_dim))
 
-        # Output layer (no batch norm, no dropout)
+        # Output layer
         if num_layers > 1:
             self.convs.append(GCNConv(hidden_dim, hidden_dim))
+            self.norms.append(nn.LayerNorm(hidden_dim))
 
         # Final prediction head
         self.head = nn.Sequential(
@@ -74,13 +74,16 @@ class GCN(nn.Module):
         return activations.get(name, nn.ReLU())
 
     def _init_weights(self):
-        """Initialize weights."""
+        """Initialize weights with check for None biases."""
         for conv in self.convs:
-            nn.init.xavier_uniform_(conv.lin.weight)
-            nn.init.zeros_(conv.lin.bias)
+            if conv.lin.weight is not None:
+                nn.init.xavier_uniform_(conv.lin.weight)
+            if conv.lin.bias is not None:
+                nn.init.zeros_(conv.lin.bias)
         for m in self.head.modules():
             if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
+                if m.weight is not None:
+                    nn.init.xavier_uniform_(m.weight)
                 if m.bias is not None:
                     nn.init.zeros_(m.bias)
 
@@ -96,7 +99,7 @@ class GCN(nn.Module):
         Args:
             x: Node features [N, F] or [B, N, F]
             edge_index: Edge index [2, E]
-            edge_attr: Edge weights [E] or [E, D]
+            edge_attr: Edge weights [E] or [E, D] - not used in GCN
 
         Returns:
             Predictions [N, H] or [B, N, H]
@@ -111,23 +114,19 @@ class GCN(nn.Module):
         # Process each batch item
         out_list = []
         for b in range(batch_size):
-            node_features = x[b]
+            node_features = x[b]  # [N, F]
 
-            for i, (conv, bn, dropout) in enumerate(zip(self.convs[:-1], self.bns[:-1], self.dropouts[:-1])):
+            for conv, norm in zip(self.convs, self.norms):
                 node_features = conv(node_features, edge_index)
-                node_features = bn(node_features)
-                node_features = self._get_activation("relu")(node_features)
-                node_features = dropout(node_features)
-
-            # Last conv layer
-            node_features = self.convs[-1](node_features, edge_index)
+                node_features = norm(node_features)
+                node_features = F.relu(node_features)
+                node_features = F.dropout(node_features, p=self.dropout_rate, training=self.training)
 
             # Prediction head
             out = self.head(node_features)
             out_list.append(out)
 
-        out = torch.stack(out_list, dim=0)
-
+        out = torch.stack(out_list, dim=0)  # [B, N, out_dim]
         if squeeze:
             out = out.squeeze(0)
 

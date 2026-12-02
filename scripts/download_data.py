@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """
-Data download script for DataCo Smart Supply Chain dataset.
-Implements multi-source download with validation and fallback to synthetic data.
+Phase 0: Indian Supply Chain Dataset Acquisition Script.
+All URLs, Kaggle slugs, and parameters are read from configs/data.yaml.
+Tries in order:
+  1. data.gov.in (OGD India API, if DATA_GOV_IN_API_KEY & resources configured)
+  2. Kaggle (if credentials exist)
+  3. Public GeoJSON (DataMeet India states) & Open-Meteo historical rainfall
+  4. Indian Supply Chain Graph + Synthetic Demand (clearly labelled)
 """
 
 import argparse
@@ -11,462 +16,391 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
-# Add src to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent))
-
+import pandas as pd
 import requests
 import yaml
-from tqdm import tqdm
 
-# Project paths
 PROJECT_ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
 DATA_RAW = PROJECT_ROOT / "data" / "raw"
 DATA_PROCESSED = PROJECT_ROOT / "data" / "processed"
+DATA_GEO = PROJECT_ROOT / "data" / "geo"
 
 
 def load_config() -> dict:
-    """Load data configuration from YAML."""
+    """Load dataset configuration from configs/data.yaml."""
     config_path = PROJECT_ROOT / "configs" / "data.yaml"
-    with open(config_path, "r") as f:
+    with open(config_path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
 def compute_sha256(file_path: Path) -> str:
     """Compute SHA256 hash of a file."""
-    sha256_hash = hashlib.sha256()
+    sha256 = hashlib.sha256()
     with open(file_path, "rb") as f:
-        for chunk in iter(lambda: f.read(4096), b""):
-            sha256_hash.update(chunk)
-    return sha256_hash.hexdigest()
+        for chunk in iter(lambda: f.read(65536), b""):
+            sha256.update(chunk)
+    return sha256.hexdigest()
 
 
-def validate_csv_columns(file_path: Path, expected_columns: list) -> bool:
-    """Validate that CSV has expected columns."""
+def validate_file(file_path: Path, expected_columns: Optional[List[str]] = None) -> bool:
+    """Validate file exists, is non-empty, and contains expected columns."""
+    if not file_path.exists() or file_path.stat().st_size == 0:
+        return False
+    if expected_columns is None:
+        return True
     try:
-        with open(file_path, "r", encoding="latin-1") as f:
-            header_line = f.readline().strip()
-            # Parse CSV header (handle potential quotes and spaces)
-            headers = [h.strip().strip('"').strip("'") for h in header_line.split(",")]
-            expected = set(expected_columns)
-            found = set(headers)
-            missing = expected - found
-            if missing:
-                print(f"WARNING: Missing expected columns: {missing}")
-                print(f"Found columns: {headers[:10]}...")
-                return False
+        if file_path.suffix == ".parquet":
+            df = pd.read_parquet(file_path)
+            cols = set(df.columns)
+        elif file_path.suffix == ".csv":
+            df = pd.read_csv(file_path, nrows=5)
+            cols = set(df.columns)
+        else:
             return True
-    except Exception as e:
-        print(f"ERROR validating columns: {e}")
+        missing = set(expected_columns) - cols
+        if missing:
+            print(f"WARNING: {file_path.name} missing columns: {sorted(missing)}")
+            return False
+        return True
+    except Exception as exc:
+        print(f"WARNING: Failed to validate {file_path.name}: {exc}")
         return False
 
 
-def check_kaggle_credentials() -> Optional[Tuple[str, str]]:
-    """Check for Kaggle API credentials."""
-    # Check kaggle.json
+def try_datagov_in(config: dict, force: bool = False) -> Tuple[bool, List[str]]:
+    """Attempt download from data.gov.in OGD API (never logs API key)."""
+    dg_cfg = config.get("data_gov_in", {})
+    if not dg_cfg.get("enabled", False):
+        return False, []
+
+    api_key_env = dg_cfg.get("api_key_env", "DATA_GOV_IN_API_KEY")
+    api_key = os.environ.get(api_key_env)
+    resources = dg_cfg.get("resources", [])
+    if not api_key or not resources:
+        print("data.gov.in: skipped (no API key env var or resource UUIDs configured).")
+        return False, []
+
+    base_url = dg_cfg.get("api_base_url", "").rstrip("/")
+    timeout = dg_cfg.get("timeout_seconds", 20)
+    downloaded: List[str] = []
+
+    for res in resources:
+        res_id = res.get("id")
+        out_name = res.get("filename", f"datagov_{res_id}.csv")
+        out_path = DATA_RAW / out_name
+        if out_path.exists() and not force:
+            downloaded.append(out_name)
+            continue
+        try:
+            url = f"{base_url}/{res_id}"
+            resp = requests.get(
+                url,
+                params={"api-key": api_key, "format": "csv", "offset": 0, "limit": 5000},
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            out_path.write_bytes(resp.content)
+            if validate_file(out_path):
+                downloaded.append(out_name)
+                print(f"data.gov.in: downloaded {out_name}")
+        except Exception as exc:
+            print(f"data.gov.in: resource {res_id} failed ({type(exc).__name__})")
+
+    return len(downloaded) > 0, downloaded
+
+
+def check_kaggle_credentials() -> bool:
+    """Check if Kaggle credentials exist without logging any secret values."""
     kaggle_json = Path.home() / ".kaggle" / "kaggle.json"
     if kaggle_json.exists():
-        try:
-            with open(kaggle_json) as f:
-                creds = json.load(f)
-                return creds.get("username"), creds.get("key")
-        except Exception as e:
-            print(f"WARNING: Could not read kaggle.json: {e}")
-
-    # Check environment variables
-    username = os.environ.get("KAGGLE_USERNAME")
-    key = os.environ.get("KAGGLE_KEY")
-    if username and key:
-        return username, key
-
-    return None
+        return True
+    return bool(os.environ.get("KAGGLE_USERNAME") and os.environ.get("KAGGLE_KEY"))
 
 
-def try_kaggle_hub_download(config: dict, force: bool = False) -> bool:
-    """Try downloading via kagglehub/Kaggle API."""
+def try_kaggle_download(config: dict, force: bool = False) -> bool:
+    """Attempt download from Kaggle using configured slug."""
+    k_cfg = config.get("kaggle", {})
+    if not k_cfg.get("enabled", False):
+        return False
+    if not check_kaggle_credentials():
+        print("Kaggle: skipped (no ~/.kaggle/kaggle.json or KAGGLE_USERNAME/KAGGLE_KEY).")
+        return False
+
+    slug = k_cfg.get("slug", "")
+    if not slug:
+        return False
     try:
         import kagglehub
-        print(f"Attempting download via kagglehub: {config['dataset']['kaggle_slug']}")
-
-        path = kagglehub.dataset_download(
-            config['dataset']['kaggle_slug'],
-            force_download=force
-        )
-
-        # Find the CSV file
-        downloaded_files = list(Path(path).glob("*.csv"))
-        if not downloaded_files:
-            # Try zipped
-            downloaded_files = list(Path(path).glob("*.zip"))
-            if downloaded_files:
-                import zipfile
-                for zf in downloaded_files:
-                    with zipfile.ZipFile(zf, 'r') as zip_ref:
-                        with tqdm(total=len(zip_ref.namelist()), desc="Extracting") as pbar:
-                            zip_ref.extractall(path)
-                            pbar.update(1)
-                    downloaded_files = list(Path(path).glob("*.csv"))
-                    break
-
-        if downloaded_files:
-            # Copy to data/raw
-            import shutil
-            target = DATA_RAW / config['dataset']['expected_filename']
-            print(f"Found: {downloaded_files[0]}")
-            if force or not target.exists():
-                shutil.copy(downloaded_files[0], target)
-                print(f"Copied to: {target}")
-                return True
-            else:
-                print("Target file exists, skipping.")
-                return True
-
-    except ImportError:
-        print("kagglehub not installed, trying Kaggle API directly...")
-        return try_kaggle_api_download(config, force)
-    except Exception as e:
-        print(f"kagglehub download failed: {e}")
-        return False
-
-
-def try_kaggle_api_download(config: dict, force: bool = False) -> bool:
-    """Try downloading via Kaggle API directly."""
-    creds = check_kaggle_credentials()
-    if not creds:
-        print("No Kaggle credentials found.")
-        return False
-
-    username, key = creds
-    import subprocess
-
-    # Try to use kaggle CLI
-    try:
-        cmd = ["kaggle", "datasets", "download", "-d", config['dataset']['kaggle_slug']]
-        if force:
-            cmd.append("--force")
-
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        if result.returncode == 0:
-            # Unzip if needed
-            zip_path = list(DATA_RAW.glob("*.zip"))
-            if zip_path:
-                import zipfile
-                with zipfile.ZipFile(zip_path[0], 'r') as zf:
-                    zf.extractall(DATA_RAW)
-                zip_path[0].unlink()
-            return True
-    except FileNotFoundError:
-        print("kaggle CLI not found. Install with: pip install kaggle")
-    return False
-
-
-def try_http_download(config: dict, force: bool = False) -> bool:
-    """Try downloading from mirrors."""
-    mirrors = config.get('mirrors', [])
-    if not mirrors:
-        return False
-
-    for url in mirrors:
-        print(f"Trying mirror: {url}")
-        try:
-            response = requests.head(url, timeout=10)
-            if response.status_code == 200:
-                return download_with_progress(url, config['dataset']['expected_filename'])
-        except Exception as e:
-            print(f"Mirror {url} failed: {e}")
-
-    return False
-
-
-def download_with_progress(url: str, filename: str) -> bool:
-    """Download file with progress bar."""
-    try:
-        response = requests.get(url, stream=True, timeout=60)
-        response.raise_for_status()
-
-        total_size = int(response.headers.get('content-length', 0))
-        target = DATA_RAW / filename
-
-        with open(target, 'wb') as f:
-            with tqdm(total=total_size, unit='B', unit_scale=True, desc=filename) as pbar:
-                for chunk in response.iter_content(chunk_size=8192):
-                    if chunk:
-                        f.write(chunk)
-                        pbar.update(len(chunk))
-
-        print(f"Downloaded to: {target}")
+        print(f"Kaggle: attempting download of {slug}...")
+        dl_dir = Path(kagglehub.dataset_download(slug, force_download=force))
+        csvs = list(dl_dir.glob("*.csv"))
+        if not csvs:
+            return False
+        target = DATA_RAW / k_cfg.get("expected_filename", "Dataset.csv")
+        target.write_bytes(csvs[0].read_bytes())
+        print(f"Kaggle: saved {target.name}")
         return True
-    except Exception as e:
-        print(f"Download failed: {e}")
+    except Exception as exc:
+        print(f"Kaggle: download unavailable ({type(exc).__name__}: {exc})")
         return False
 
 
-def generate_synthetic_data(config: dict) -> bool:
-    """Generate synthetic data when real data is unavailable."""
-    print("Generating synthetic data...")
+def download_india_geojson(config: dict, force: bool = False) -> Tuple[bool, str]:
+    """Download India states GeoJSON from configured URL."""
+    geo_cfg = config.get("geo", {})
+    url = geo_cfg.get("states_geojson_url", "")
+    rel_path = geo_cfg.get("states_geojson_path", "data/geo/india_states.geojson")
+    out_path = PROJECT_ROOT / rel_path
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if out_path.exists() and out_path.stat().st_size > 100 and not force:
+        print(f"GeoJSON: already present at {rel_path}, skipping.")
+        return True, "real_cached"
+
+    if not url:
+        return False, "missing_url"
 
     try:
-        from src.data.generator import generate_synthetic_dataset
-        synthetic_config = config.get('synthetic', {})
-        generate_synthetic_dataset(DATA_RAW, synthetic_config)
-        print("Synthetic data generated successfully.")
+        print(f"GeoJSON: downloading India state boundaries from {url}...")
+        resp = requests.get(url, timeout=30)
+        resp.raise_for_status()
+        data = resp.json()
+        if "features" not in data or len(data["features"]) == 0:
+            raise ValueError("Invalid GeoJSON: no features")
+        out_path.write_text(json.dumps(data), encoding="utf-8")
+        print(f"GeoJSON: saved {len(data['features'])} features to {rel_path}")
+        return True, "real_downloaded"
+    except Exception as exc:
+        print(f"GeoJSON: download failed ({type(exc).__name__}: {exc}).")
+        return False, "unavailable"
+
+
+def download_open_meteo_rainfall(config: dict, force: bool = False) -> Tuple[bool, str]:
+    """Fetch weekly regional historical rainfall from Open-Meteo Archive API."""
+    w_cfg = config.get("weather", {})
+    out_path = PROJECT_ROOT / config["indian_supply_chain"]["rainfall_file"]
+    if out_path.exists() and out_path.stat().st_size > 100 and not force:
+        print(f"Weather: already present at {out_path.name}, skipping.")
+        return True, "real_cached"
+
+    if not w_cfg.get("enabled", True):
+        return False, "disabled"
+
+    url = w_cfg.get("open_meteo_url", "")
+    start_date = w_cfg.get("start_date", "2022-01-01")
+    end_date = w_cfg.get("end_date", "2024-12-31")
+    coords = w_cfg.get("regional_coords", {})
+    if not url or not coords:
+        return False, "missing_config"
+
+    all_rows = []
+    try:
+        print("Weather: fetching Open-Meteo historical precipitation for 6 Indian regions...")
+        for region, c in coords.items():
+            resp = requests.get(
+                url,
+                params={
+                    "latitude": c["lat"],
+                    "longitude": c["lon"],
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "daily": "precipitation_sum",
+                    "timezone": "Asia/Kolkata",
+                },
+                timeout=25,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            daily = payload.get("daily", {})
+            dates = daily.get("time", [])
+            precip = daily.get("precipitation_sum", [])
+            if not dates:
+                continue
+            df_reg = pd.DataFrame({"date": pd.to_datetime(dates), "rain": precip})
+            df_reg["rain"] = df_reg["rain"].fillna(0.0)
+            df_reg["week"] = (df_reg.index // 7) + 1
+            weekly = df_reg.groupby("week", as_index=False).agg(
+                date=("date", "first"),
+                rainfall_mm=("rain", "sum"),
+            )
+            weekly["date"] = weekly["date"].dt.strftime("%Y-%m-%d")
+            weekly["region"] = region
+            weekly["rainfall_is_synthetic"] = False
+            all_rows.append(weekly[["week", "date", "region", "rainfall_mm", "rainfall_is_synthetic"]])
+
+        if not all_rows:
+            return False, "empty"
+        rain_df = pd.concat(all_rows, ignore_index=True)
+        rain_df.to_csv(out_path, index=False)
+        print(f"Weather: saved {len(rain_df)} regional-week rows to {out_path.name}")
+        return True, "real_downloaded"
+    except Exception as exc:
+        print(f"Weather: Open-Meteo fetch failed ({type(exc).__name__}: {exc}); will use synthetic IMD-like monsoon.")
+        return False, "synthetic_fallback"
+
+
+def generate_india_dataset(config: dict, force: bool = False) -> bool:
+    """Generate Indian supply chain nodes, edges, and weekly demand Parquet/CSV."""
+    from src.graph.india_graph import build_india_graph
+    from src.data.generator_india import generate_india_demand, generate_marketing_calendar
+
+    isc = config["indian_supply_chain"]
+    syn = config.get("synthetic", {})
+
+    nodes_path = PROJECT_ROOT / isc["nodes_file"]
+    edges_path = PROJECT_ROOT / isc["edges_file"]
+    demand_path = PROJECT_ROOT / isc["demand_file"]
+    marketing_path = PROJECT_ROOT / isc.get("marketing_file", "data/raw/india_marketing.csv")
+
+    all_valid = (
+        not force
+        and validate_file(nodes_path, ["id", "name", "type", "lat", "lon", "state", "region"])
+        and validate_file(edges_path, ["source_id", "target_id", "distance_km", "lead_time_days", "transport_mode", "capacity_share"])
+        and validate_file(marketing_path, ["week", "region", "marketing_spend_index", "discount_pct", "promo_flag"])
+        and validate_file(demand_path, ["week", "market_id", "product_id", "demand_qty", "marketing_spend_index", "is_synthetic"])
+    )
+    if all_valid:
+        print("India dataset: existing raw files validated, skipping regeneration (use --force to rebuild).")
         return True
-    except ImportError as e:
-        print(f"Could not import generator: {e}")
-        return False
+
+    seed = int(syn.get("seed", 42))
+    n_weeks = int(syn.get("n_weeks", 156))
+    start_date = str(syn.get("start_date", "2022-01-03"))
+
+    print("Building India supply chain graph (nodes & edges)...")
+    nodes_df, edges_df = build_india_graph(seed=seed)
+
+    nodes_df.to_csv(nodes_path, index=False)
+    edges_df.to_csv(edges_path, index=False)
+
+    print("Generating Indian marketing & promotional calendar...")
+    mkt_df = generate_marketing_calendar(n_weeks=n_weeks, start_date=start_date, seed=seed)
+    mkt_df.to_csv(marketing_path, index=False)
+
+    print("Generating India weekly demand time series (marketing-driven)...")
+    demand_df = generate_india_demand(
+        nodes_df=nodes_df,
+        edges_df=edges_df,
+        n_products=int(syn.get("n_products", 150)),
+        n_weeks=n_weeks,
+        start_date=start_date,
+        seed=seed,
+        marketing_path=marketing_path,
+    )
+    demand_df.to_parquet(demand_path, index=False)
+
+    # Convert/copy to data/processed/ as Parquet
+    DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
+    nodes_df.to_parquet(DATA_PROCESSED / "india_nodes.parquet", index=False)
+    edges_df.to_parquet(DATA_PROCESSED / "india_edges.parquet", index=False)
+    demand_df.to_parquet(DATA_PROCESSED / "india_demand.parquet", index=False)
+    nodes_df.to_csv(DATA_PROCESSED / "nodes.csv", index=False)
+    edges_df.to_csv(DATA_PROCESSED / "edges.csv", index=False)
+
+    print(
+        f"Saved {len(nodes_df)} nodes, {len(edges_df)} edges, "
+        f"{len(demand_df):,} weekly demand rows to data/raw/ and data/processed/."
+    )
+    return True
 
 
-def write_checksums(file_path: Path) -> str:
-    """Write checksum to CHECKSUMS.txt and return it."""
-    checksum = compute_sha256(file_path)
-    checksum_file = DATA_RAW / "CHECKSUMS.txt"
-
-    mode = "a" if checksum_file.exists() else "w"
-    with open(checksum_file, mode) as f:
-        f.write(f"{checksum}  {file_path.name}\n")
-
-    return checksum
+def write_checksums(files: List[Path]) -> None:
+    """Write SHA256 checksums for all raw artifacts to data/raw/CHECKSUMS.txt."""
+    lines = []
+    for f in sorted(files):
+        if f.exists() and f.is_file() and f.name not in ("CHECKSUMS.txt", "DATA_SOURCES.md", ".gitkeep"):
+            lines.append(f"{compute_sha256(f)}  {f.name}")
+    (DATA_RAW / "CHECKSUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def write_data_sources(config: dict, download_success: bool, checksum: str):
-    """Write DATA_SOURCES.md documenting the data source."""
-    sources_file = DATA_RAW / "DATA_SOURCES.md"
+def write_data_sources(config: dict, geo_status: str, marketing_status: str, real_sales_source: str) -> None:
+    """Auto-write data/raw/DATA_SOURCES.md documenting real vs synthetic components."""
+    geo_cfg = config.get("geo", {})
+    mkt_cfg = config.get("marketing", {})
+    syn = config.get("synthetic", {})
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    now = datetime.now()
+    content = f"""# Data Sources & Provenance
 
-    if download_success:
-        # Check if this was synthetic data
-        source_url = config['dataset'].get('kaggle_slug', '')
-        if source_url:
-            source_url = f"https://www.kaggle.com/datasets/{source_url.split('/')[0]}/{source_url.split('/')[1]}"
-        else:
-            source_url = "N/A (synthetic data)"
+Generated: {now_str}
 
-        license_str = config['dataset'].get('license', 'CC0 1.0 Universal (Public Domain Dedication)')
+## Component Classification (Real vs. Synthetic)
 
-        content = f"""# Data Sources
+| Component | Status | Source / URL | License |
+|-----------|--------|--------------|---------|
+| Indian Cities, Coordinates & Populations | **Real** | Census of India / GeoNames (45 major cities) | Public / CC BY |
+| Indian Major Ports | **Real** | Ministry of Ports, Shipping & Waterways (9 ports) | Public |
+| Industrial Hub Locations | **Real** | Indian industrial corridors (15 hubs) | Public |
+| India State Boundaries GeoJSON | **{geo_status}** | {geo_cfg.get('source_name')} ({geo_cfg.get('states_geojson_url')}) | {geo_cfg.get('license')} |
+| Marketing & Promotional Campaigns | **{marketing_status}** | {mkt_cfg.get('source_name', 'Indian Retail Marketing Calendar')} | {mkt_cfg.get('license', 'MIT')} |
+| Supply Chain Topology (Warehouses, Suppliers, Edges) | **Synthetic** | Distance-based Haversine & regional logistics graph | MIT |
+| Weekly Product Demand ({syn.get('n_products', 150)} SKUs x {syn.get('n_weeks', 156)} weeks) | **{real_sales_source}** | Synthetic Indian marketing-driven demand (`is_synthetic=True`) with campaign spend, discounts, festivals & edge propagation | MIT |
 
-## Primary Dataset
-
-**Name:** {config['dataset'].get('name', 'DataCo Smart Supply Chain')}
-
-**Source URL:** {source_url}
-
-**Download Date:** {now.strftime('%Y-%m-%d %H:%M:%S')}
-
-**License:** {license_str}
-
-**File:** `{config['dataset'].get('expected_filename', 'Dataset.csv')}`
-
-**SHA256:** `{checksum}`
-
-## Notes
-
-- This dataset contains order-level data from DataCo
-- No explicit supplier/factory network - graph nodes are derived from categories and departments
-- Some graph nodes (factories, suppliers) are synthetically generated for model experimentation
-- See README.md for details on synthetic overlay
-
-## Synthetic Overlay
-
-The following graph nodes were generated synthetically:
-- Factory nodes (12 factories)
-- Supplier nodes (25 suppliers)
-- Edges connecting products to factories, factories to suppliers
-
-These synthetic nodes are used to test GNN resilience under disruption scenarios.
+## Notes on India Map Boundaries
+- State boundary GeoJSON is sourced from Data{{Meet}} India Community Maps (consistent with Survey of India / Census administrative boundaries) under CC BY 4.0.
+- All synthetic nodes, edges, and demand records are explicitly marked (`is_synthetic=True`) in both the dataset and the UI.
 """
-    else:
-        content = f"""# Data Sources
-
-## Synthetic Dataset
-
-**Generated:** {now.strftime('%Y-%m-%d %H:%M:%S')}
-**Seed:** {config.get('synthetic', {}).get('seed', 42)}
-
-**Reason:** Real dataset download failed. Generated synthetic data matching the expected schema.
-
-## Synthetic Data Parameters
-- Products: {config.get('synthetic', {}).get('n_products', 150)}
-- Categories: {config.get('synthetic', {}).get('n_categories', 10)}
-- Departments: {config.get('synthetic', {}).get('n_departments', 5)}
-- Markets: {config.get('synthetic', {}).get('n_markets', 8)}
-- Factories: {config.get('synthetic', {}).get('n_factories', 12)}
-- Suppliers: {config.get('synthetic', {}).get('n_suppliers', 25)}
-- Weeks: {config.get('synthetic', {}).get('n_weeks', 156)}
-
-## Notes
-
-All nodes except products/markets are synthetically generated.
-"""
-
-    with open(sources_file, 'w') as f:
-        f.write(content)
-
-    print(f"Wrote: {sources_file}")
+    (DATA_RAW / "DATA_SOURCES.md").write_text(content, encoding="utf-8")
 
 
-def check_file_integrity(config: dict) -> Tuple[bool, str]:
-    """Check if file exists and is valid."""
-    expected_file = DATA_RAW / config['dataset']['expected_filename']
-
-    if not expected_file.exists():
-        return False, "File not found"
-
-    if expected_file.stat().st_size == 0:
-        return False, "File is empty"
-
-    # Check columns
-    cols_ok = validate_csv_columns(expected_file, config['dataset']['expected_columns'])
-    if not cols_ok:
-        return False, "Column validation failed"
-
-    # Count rows
-    with open(expected_file, 'r', encoding='latin-1') as f:
-        row_count = sum(1 for _ in f) - 1  # minus header
-    print(f"Row count: {row_count:,}")
-
-    # Compute checksum
-    checksum = write_checksums(expected_file)
-
-    return True, checksum
-
-
-def write_manual_instructions(config: dict):
-    """Print manual download instructions."""
-    print("\n" + "="*60)
-    print("DATASET DOWNLOAD INSTRUCTIONS")
-    print("="*60)
-    print(f"\n1. Visit: https://www.kaggle.com/datasets/{config['dataset']['kaggle_slug']}")
-    print(f"2. Click 'Download Dataset'")
-    print(f"3. Sign in to Kaggle (if needed)")
-    print(f"4. Extract the zip file")
-    print(f"5. Find the CSV file (likely named: {config['dataset']['expected_filename']})")
-    print(f"\nPlace the file at: {DATA_RAW / config['dataset']['expected_filename']}")
-    print("\nOr download kaggle CLI setup:")
-    print("  pip install kaggle")
-    print("  kaggle datasets download -d shashwatwork/dataco-smart-supply-chain-for-big-data-analysis")
-    print("  unzip *.zip -d data/raw/")
-    print("="*60 + "\n")
-
-
-def dry_run_check():
-    """Check connectivity and credentials without downloading."""
-    print("Dry run check: connectivity and credentials\n")
-
-    # Check internet connectivity
-    try:
-        response = requests.get("https://api.kaggle.com", timeout=5)
-        print(f"✓ Kaggle API reachable: {response.status_code}")
-    except Exception as e:
-        print(f"✗ Kaggle API unreachable: {e}")
-
-    # Check kaggle credentials
-    creds = check_kaggle_credentials()
-    if creds:
-        print(f"✓ Kaggle credentials found: {creds[0][:10]}...")
-    else:
-        print("✗ No Kaggle credentials found (checked ~/.kaggle/kaggle.json and env vars)")
-
-    # Check project structure
-    DATA_RAW.mkdir(parents=True, exist_ok=True)
-    (PROJECT_ROOT / "configs").mkdir(parents=True, exist_ok=True)
-    print(f"✓ Project directories ready")
-
-    print("\nDry run complete.")
-    return creds is not None
-
-
-def main():
-    parser = argparse.ArgumentParser(description="Download DataCo supply chain dataset")
-    parser.add_argument("--source", default="dataco", choices=["dataco", "synthetic"],
-                        help="Data source: 'dataco' for real data, 'synthetic' for fallback")
-    parser.add_argument("--force", action="store_true", help="Force re-download")
-    parser.add_argument("--dry-run", action="store_true", help="Check connectivity without downloading")
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Acquire India Supply Chain Dataset (Phase 0)")
+    parser.add_argument("--force", action="store_true", help="Force re-download and regeneration")
+    parser.add_argument("--dry-run", action="store_true", help="Show planned actions without writing files")
+    parser.add_argument(
+        "--source",
+        choices=["auto", "datagov", "kaggle", "india"],
+        default="auto",
+        help="Acquisition source priority",
+    )
     args = parser.parse_args()
 
-    print("="*60)
-    print("DataCo Smart Supply Chain Dataset Downloader")
-    print("="*60)
-
     config = load_config()
-
-    # Dry run mode
-    if args.dry_run:
-        success = dry_run_check()
-        sys.exit(0 if success else 1)
-
-    # Ensure directories exist
     DATA_RAW.mkdir(parents=True, exist_ok=True)
     DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
+    DATA_GEO.mkdir(parents=True, exist_ok=True)
 
-    download_success = False
-    checksum = "N/A"
+    if args.dry_run:
+        print("[DRY RUN] Configured sources in configs/data.yaml:")
+        print(f"  1. data.gov.in enabled={config.get('data_gov_in', {}).get('enabled')}")
+        print(f"  2. Kaggle slug={config.get('kaggle', {}).get('slug')}")
+        print(f"  3. GeoJSON={config.get('geo', {}).get('states_geojson_url')}")
+        print(f"  4. Open-Meteo={config.get('weather', {}).get('open_meteo_url')}")
+        print(f"  5. India Graph+Demand -> {config['indian_supply_chain']['demand_file']}")
+        return 0
 
-    # Phase 1: Try Kaggle
-    if args.source == "dataco":
-        print("\n[1/4] Attempting Kaggle download...")
-        if try_kaggle_hub_download(config, args.force):
-            download_success = True
+    real_sales_source = "Synthetic"
+    if args.source in ("auto", "datagov"):
+        ok_dg, _ = try_datagov_in(config, force=args.force)
+        if ok_dg:
+            real_sales_source = "Real (data.gov.in)"
 
-    # Phase 2: Try HTTP mirrors
-    if not download_success and args.source == "dataco":
-        print("\n[2/4] Attempting HTTP mirror download...")
-        if try_http_download(config, args.force):
-            download_success = True
+    if args.source in ("auto", "kaggle") and real_sales_source == "Synthetic":
+        ok_kg = try_kaggle_download(config, force=args.force)
+        if ok_kg:
+            real_sales_source = "Real (Kaggle) + India Graph"
 
-    # Phase 3: Check if file already exists and is valid
-    if download_success or args.force:
-        print("\n[3/4] Validating downloaded file...")
-        valid, checksum = check_file_integrity(config)
-        if valid:
-            print("✓ File validation passed")
-            download_success = True
-        else:
-            print(f"✗ Validation failed: {checksum}")
-            download_success = False
+    geo_ok, geo_status = download_india_geojson(config, force=args.force)
+    if config.get("weather", {}).get("enabled", False):
+        download_open_meteo_rainfall(config, force=args.force)
 
-    # Phase 4: Show manual instructions or generate synthetic
-    if not download_success:
-        if args.source == "dataco":
-            print("\n[4/4] All download methods failed.")
-            write_manual_instructions(config)
+    generate_india_dataset(config, force=args.force)
 
-            # Ask user if they want synthetic data
-            print("Would you like to use synthetic data instead? (y/n)")
-            try:
-                response = input().strip().lower()
-                if response != 'n':
-                    print("Generating synthetic data...")
-                    download_success = generate_synthetic_data(config)
-            except:
-                print("Running in non-interactive mode, will generate synthetic data.")
-                download_success = generate_synthetic_data(config)
-        else:
-            # --source synthetic
-            print("\n[4/4] Generating synthetic data...")
-            download_success = generate_synthetic_data(config)
-
-    # Write data sources documentation
-    write_data_sources(config, download_success, checksum)
-
-    # Final status
-    print("\n" + "="*60)
-    if download_success:
-        print("✓ Data ready in data/raw/")
-        print(f"  Checksum: {checksum}")
-    else:
-        print("✗ Data preparation failed")
-        sys.exit(1)
-    print("="*60)
-
-    # Convert to parquet (optional - can be done in preprocessing)
-    print("\nNext steps:")
-    print("  1. Run preprocessing: python -m src.data.preprocess")
-    print("  2. Build graph: python -m src.graph.build")
-    print("  3. Train models: python -m src.training.train")
+    raw_files = list(DATA_RAW.glob("*"))
+    write_checksums(raw_files)
+    write_data_sources(
+        config,
+        geo_status="Real (GeoJSON)" if geo_ok else "Unavailable (offline)",
+        marketing_status="Synthetic (Indian Marketing Calendar)",
+        real_sales_source=real_sales_source,
+    )
+    print("Phase 0+1 data acquisition complete. Checksums and DATA_SOURCES.md updated.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

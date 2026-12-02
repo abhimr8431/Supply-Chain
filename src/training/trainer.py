@@ -61,7 +61,13 @@ class Trainer:
     ):
         self.model_name = model_name
         self.device = torch.device(device)
-        self.model = get_model(model_name, **model_config).to(self.device)
+
+        # Filter to only include model-specific kwargs
+        valid_keys = {'in_dim', 'out_dim', 'hidden_dims', 'hidden_dim', 'num_layers',
+                      'num_heads', 'dropout', 'activation'}
+        model_kwargs = {k: v for k, v in model_config.items() if k in valid_keys}
+
+        self.model = get_model(model_name, **model_kwargs).to(self.device)
         self.criterion = nn.MSELoss()
         self.optimizer = optim.Adam(
             self.model.parameters(),
@@ -86,6 +92,10 @@ class Trainer:
             x = x.to(self.device)
             edge_index = edge_index.to(self.device)
             y = y.to(self.device)
+
+            # Default collate adds a batch dim to edge_index: [1, 2, E] -> [2, E]
+            if edge_index.dim() == 3:
+                edge_index = edge_index.squeeze(0)
 
             self.optimizer.zero_grad()
             output = self.model(x, edge_index)
@@ -123,6 +133,10 @@ class Trainer:
                 x = x.to(self.device)
                 edge_index = edge_index.to(self.device)
                 y = y.to(self.device)
+
+                # Default collate adds a batch dim to edge_index: [1, 2, E] -> [2, E]
+                if edge_index.dim() == 3:
+                    edge_index = edge_index.squeeze(0)
 
                 output = self.model(x, edge_index)
 
@@ -209,6 +223,10 @@ class Trainer:
                 x = x.to(self.device)
                 edge_index = edge_index.to(self.device)
                 y = y.to(self.device)
+
+                # Default collate adds a batch dim to edge_index: [1, 2, E] -> [2, E]
+                if edge_index.dim() == 3:
+                    edge_index = edge_index.squeeze(0)
 
                 output = self.model(x, edge_index)
 

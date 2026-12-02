@@ -6,6 +6,7 @@ Uses GATConv layers with multi-head attention.
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch_geometric.nn import GATConv
 from typing import Optional, List
 
@@ -32,10 +33,11 @@ class GAT(nn.Module):
         self.num_layers = num_layers
         self.num_heads = num_heads
         self.out_dim = out_dim
+        self.dropout_rate = dropout
 
-        # Build GAT layers
+        # Build GAT layers (no edge_attr dependency)
         self.convs = nn.ModuleList()
-        self.dropouts = nn.ModuleList()
+        self.norms = nn.ModuleList()
 
         # Calculate hidden dim per head
         self.head_dim = hidden_dim // num_heads
@@ -43,24 +45,25 @@ class GAT(nn.Module):
         # First GAT layer
         self.convs.append(
             GATConv(in_dim, self.head_dim, heads=num_heads,
-                    dropout=dropout, concat=True)
+                    dropout=dropout, concat=True, add_self_loops=True)
         )
-        self.dropouts.append(nn.Dropout(dropout))
+        self.norms.append(nn.LayerNorm(hidden_dim))
 
         # Hidden GAT layers
         for _ in range(num_layers - 2):
             self.convs.append(
                 GATConv(hidden_dim, self.head_dim, heads=num_heads,
-                        dropout=dropout, concat=True)
+                        dropout=dropout, concat=True, add_self_loops=True)
             )
-            self.dropouts.append(nn.Dropout(dropout))
+            self.norms.append(nn.LayerNorm(hidden_dim))
 
         # Output layer - single head for prediction
         if num_layers > 1:
             self.convs.append(
                 GATConv(hidden_dim, hidden_dim, heads=1,
-                        dropout=dropout, concat=False)
+                        dropout=dropout, concat=False, add_self_loops=True)
             )
+            self.norms.append(nn.LayerNorm(hidden_dim))
 
         # Final prediction head
         final_hidden = hidden_dim if num_layers > 1 else (self.head_dim * num_heads)
@@ -70,8 +73,6 @@ class GAT(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(hidden_dim // 2, out_dim)
         )
-
-        self._init_weights()
 
     def _get_activation(self, name: str) -> nn.Module:
         """Get activation function by name."""
@@ -84,37 +85,24 @@ class GAT(nn.Module):
         }
         return activations.get(name, nn.ReLU())
 
-    def _init_weights(self):
-        """Initialize weights."""
-        for conv in self.convs:
-            nn.init.xavier_uniform_(conv.lin_src)
-            if conv.lin_dst is not None:
-                nn.init.xavier_uniform_(conv.lin_dst)
-            nn.init.zeros_(conv.lin_src.bias)
-            if conv.lin_dst is not None and conv.lin_dst.bias is not None:
-                nn.init.zeros_(conv.lin_dst.bias)
-        for m in self.head.modules():
-            if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None:
-                    nn.init.zeros_(m.bias)
-
     def forward(
         self,
         x: torch.Tensor,
         edge_index: torch.Tensor,
-        edge_attr: Optional[torch.Tensor] = None
-    ) -> torch.Tensor:
+        edge_attr: Optional[torch.Tensor] = None,
+        return_attention_weights: bool = False,
+    ):
         """
         Forward pass.
 
         Args:
             x: Node features [N, F] or [B, N, F]
             edge_index: Edge index [2, E]
-            edge_attr: Edge weights [E] or [E, D]
+            edge_attr: Edge weights [E] or [E, D] - optional
+            return_attention_weights: If True, returns (out, last_attention_tuple)
 
         Returns:
-            Predictions [N, H] or [B, N, H]
+            Predictions [N, H] or [B, N, H] (and optionally attention weights)
         """
         squeeze = False
         if x.dim() == 2:
@@ -123,45 +111,32 @@ class GAT(nn.Module):
 
         batch_size, num_nodes, _ = x.shape
 
-        # Process each batch item
         out_list = []
+        last_attn = None
         for b in range(batch_size):
-            node_features = x[b]
+            node_features = x[b]  # [N, F]
 
-            for i, (conv, dropout) in enumerate(zip(self.convs[:-1], self.dropouts[:-1])):
-                node_features = conv(node_features, edge_index, edge_weight=edge_attr)
-                node_features = self._get_activation("relu")(node_features)
-                node_features = dropout(node_features)
+            for conv, norm in zip(self.convs, self.norms):
+                if return_attention_weights:
+                    node_features, last_attn = conv(
+                        node_features, edge_index, return_attention_weights=True
+                    )
+                else:
+                    node_features = conv(node_features, edge_index)
+                node_features = norm(node_features)
+                node_features = F.relu(node_features)
+                node_features = F.dropout(node_features, p=self.dropout_rate, training=self.training)
 
-            # Last conv layer
-            node_features = self.convs[-1](node_features, edge_index, edge_weight=edge_attr)
-
-            # Prediction head
             out = self.head(node_features)
             out_list.append(out)
 
-        out = torch.stack(out_list, dim=0)
-
+        out = torch.stack(out_list, dim=0)  # [B, N, out_dim]
         if squeeze:
             out = out.squeeze(0)
 
+        if return_attention_weights:
+            return out, last_attn
         return out
-
-    def get_attention_weights(self, x: torch.Tensor, edge_index: torch.Tensor) -> torch.Tensor:
-        """Extract attention weights from last layer."""
-        x = x.unsqueeze(0) if x.dim() == 2 else x
-
-        node_features = x[0]
-        for conv in self.convs[:-1]:
-            node_features = conv(node_features, edge_index)
-            node_features = torch.relu(node_features)
-
-        # Get attention from last conv
-        # Note: GATConv stores attention in attn property
-        last_conv = self.convs[-1]
-        out, attn = last_conv(node_features, edge_index, return_attention_weights=True)
-
-        return out, attn
 
     def count_parameters(self) -> int:
         """Count total trainable parameters."""

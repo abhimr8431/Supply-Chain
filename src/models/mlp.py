@@ -72,7 +72,8 @@ class MLP(nn.Module):
     def forward(
         self,
         x: torch.Tensor,
-        edge_index: Optional[torch.Tensor] = None
+        edge_index: Optional[torch.Tensor] = None,
+        edge_attr: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """
         Forward pass.

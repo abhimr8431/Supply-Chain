@@ -47,8 +47,14 @@ app = FastAPI(
     version="0.1.0"
 )
 
-# Templates for UI
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+# Templates for UI - disable cache to avoid "unhashable type: dict" error
+from jinja2 import Environment, FileSystemLoader
+
+template_env = Environment(
+    loader=FileSystemLoader(str(Path(__file__).parent / "templates")),
+    auto_reload=True,
+    cache_size=0  # Disable cache to avoid TypeError: unhashable type: 'dict'
+)
 
 # CORS
 app.add_middleware(
@@ -79,13 +85,13 @@ model_cache: Dict[str, Any] = {}
 @app.get("/", response_class=HTMLResponse, tags=["ui"])
 async def dashboard(request: Request):
     """Main dashboard page."""
-    return templates.TemplateResponse("index.html", {"request": request, "data": {}})
+    return HTMLResponse(template_env.get_template("index.html").render(request=request, data={}))
 
 
 @app.get("/ui", response_class=HTMLResponse, tags=["ui"])
 async def ui_dashboard(request: Request):
     """UI dashboard (alternative route)."""
-    return templates.TemplateResponse("index.html", {"request": request, "data": {}})
+    return HTMLResponse(template_env.get_template("index.html").render(request=request, data={}))
 
 
 @app.get("/health", response_model=HealthResponse, tags=["health"])

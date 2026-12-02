@@ -1,0 +1,628 @@
+# India-specific Supply Chain Dataset Configuration
+# Focus on real Indian locations with synthetic demand data
+
+dataset:
+  name: "India Supply Chain Demand Dataset"
+  description: "Real geographic locations with synthetic demand patterns"
+  license: "MIT - Synthetic data for educational/research use"
+  data_source: "synthetic_with_real geography"
+
+# Indian States (28 states + 8 Union Territories)
+indian_states:
+  - "Andhra Pradesh"
+  - "Arunachal Pradesh"
+  - "Assam"
+  - "Bihar"
+  - "Chhattisgarh"
+  - "Goa"
+  - "Gujarat"
+  - "Haryana"
+  - "Himachal Pradesh"
+  - "Jharkhand"
+  - "Karnataka"
+  - "Kerala"
+  - "Madhya Pradesh"
+  - "Maharashtra"
+  - "Manipur"
+  - "Meghalaya"
+  - "Mizoram"
+  - "Nagaland"
+  - "Odisha"
+  - "Punjab"
+  - "Rajasthan"
+  - "Sikkim"
+  - "Tamil Nadu"
+  - "Telangana"
+  - "Tripura"
+  - "Uttar Pradesh"
+  - "Uttarakhand"
+  - "West Bengal"
+  # Union Territories
+  - "Andaman and Nicobar Islands"
+  - "Chandigarh"
+  - "Dadra and Nagar Haveli and Daman and Diu"
+  - "Delhi"
+  - "Jammu and Kashmir"
+  - "Ladakh"
+  - "Lakshadweep"
+  - "Puducherry"
+
+# Major Indian Cities (40+ metro/core cities)
+indian_cities:
+  # Mumbai Metropolitan Region
+  - name: "Mumbai"
+    lat: 19.0760
+    lon: 72.8777
+    state: "Maharashtra"
+    region: "West"
+    population: 20667656
+
+  - name: "Pune"
+    lat: 18.5204
+    lon: 73.8567
+    state: "Maharashtra"
+    region: "West"
+    population: 5969330
+
+  # Delhi NCR
+  - name: "Delhi"
+    lat: 28.6139
+    lon: 77.2090
+    state: "Delhi"
+    region: "North"
+    population: 29100000
+
+  - name: "Gurgaon"
+    lat: 28.4595
+    lon: 77.0266
+    state: "Haryana"
+    region: "North"
+    population: 1450000
+
+  - name: "Noida"
+    lat: 28.5355
+    lon: 77.3910
+    state: "Uttar Pradesh"
+    region: "North"
+    population: 1450000
+
+  # Bangalore
+  - name: "Bangalore"
+    lat: 12.9716
+    lon: 77.5946
+    state: "Karnataka"
+    region: "South"
+    population: 12765000
+
+  # Chennai
+  - name: "Chennai"
+    lat: 13.0827
+    lon: 80.2707
+    state: "Tamil Nadu"
+    region: "South"
+    population: 11417210
+
+  # Kolkata
+  - name: "Kolkata"
+    lat: 22.5726
+    lon: 88.3639
+    state: "West Bengal"
+    region: "East"
+    population: 14880000
+
+  # Hyderabad
+  - name: "Hyderabad"
+    lat: 17.3850
+    lon: 78.3866
+    state: "Telangana"
+    region: "South"
+    population: 14850000
+
+  # Ahmedabad
+  - name: "Ahmedabad"
+    lat: 23.0225
+    lon: 72.6258
+    state: "Gujarat"
+    region: "West"
+    population: 8230000
+
+  # Jaipur
+  - name: "Jaipur"
+    lat: 26.9124
+    lon: 75.7603
+    state: "Rajasthan"
+    region: "North"
+    population: 4469000
+
+  # Lucknow
+  - name: "Lucknow"
+    lat: 26.8467
+    lon: 80.9462
+    state: "Uttar Pradesh"
+    region: "North"
+    population: 4220000
+
+  # Kanpur
+  - name: "Kanpur"
+    lat: 26.4499
+    lon: 80.3319
+    state: "Uttar Pradesh"
+    region: "North"
+    population: 3000000
+
+  # Nagpur
+  - name: "Nagpur"
+    lat: 21.1496
+    lon: 79.0864
+    state: "Maharashtra"
+    region: "Central"
+    population: 2635000
+
+  # Indore
+  - name: "Indore"
+    lat: 22.7196
+    lon: 75.8577
+    state: "Madhya Pradesh"
+    region: "Central"
+    population: 3345000
+
+  # Bhopal
+  - name: "Bhopal"
+    lat: 23.2295
+    lon: 77.4511
+    state: "Madhya Pradesh"
+    region: "Central"
+    population: 2486000
+
+  # Coimbatore
+  - name: "Coimbatore"
+    lat: 11.0168
+    lon: 77.0050
+    state: "Tamil Nadu"
+    region: "South"
+    population: 1936000
+
+  # Kochi
+  - name: "Kochi"
+    lat: 9.9312
+    lon: 76.2399
+    state: "Kerala"
+    region: "South"
+    population: 2557000
+
+  # Guwahati
+    lat: 26.1445
+    lon: 91.7362
+    state: "Assam"
+    region: "Northeast"
+    population: 1386000
+
+  # Lucknow
+  - name: "Lucknow"
+    lat: 26.8467
+    lon: 80.9462
+    state: "Uttar Pradesh"
+    region: "North"
+
+  # Jaipur
+  - name: "Jaipur"
+    lat: 26.9124
+    lon: 75.7603
+    state: "Rajasthan"
+    region: "North"
+
+  # Chandigarh
+  - name: "Chandigarh"
+    lat: 30.7422
+    lon: 76.7834
+    state: "Punjab"
+    region: "North"
+
+  # Amritsar
+  - name: "Amritsar"
+    lat: 31.5369
+    lon: 74.8679
+    state: "Punjab"
+    region: "North"
+
+  # Ludhiana
+  - name: "Ludhiana"
+    lat: 30.9057
+    lon: 75.8621
+    state: "Punjab"
+    region: "North"
+
+  # Jalandhar
+  - name: "Jalandhar"
+    lat: 31.3231
+    lon: 75.5921
+    state: "Punjab"
+    region: "North"
+
+  # Srinagar
+  - name: "Srinagar"
+    lat: 34.0837
+    lon: 74.7973
+    state: "Jammu and Kashmir"
+    region: "North"
+
+  # Patna
+  - name: "Patna"
+    lat: 25.6094
+    lon: 85.1354
+    state: "Bihar"
+    region: "East"
+
+  # Bhubaneswar
+  - name: "Bhubaneswar"
+    lat: 20.2157
+    lon: 85.8213
+    state: "Odisha"
+    region: "East"
+
+  # Ranchi
+  - name: "Ranchi"
+    lat: 23.3514
+    lon: 85.3206
+    state: "Jharkhand"
+    region: "East"
+
+  # Raipur
+  - name: "Raipur"
+    lat: 21.1496
+    lon: 81.7296
+    state: "Chhattisgarh"
+    region: "Central"
+
+  # Indore
+  - name: "Indore"
+    lat: 22.7196
+    lon: 75.8577
+    state: "Madhya Pradesh"
+    region: "Central"
+
+# Major Indian Ports
+indian_ports:
+  - name: "JNPT"
+    code: "JNPT"
+    lat: 18.9305
+    lon: 72.9220
+    state: "Maharashtra"
+    type: "container"
+    cargo_handling_tons: 60000000
+
+  - name: "Kandla"
+    lat: 24.1681
+    lon: 70.2116
+    state: "Gujarat"
+    type: "general"
+    cargo_handling_tons: 30000000
+
+  - name: "Mundra"
+    lat: 22.6912
+    lon: 70.4529
+    state: "Gujarat"
+    type: "container"
+    cargo_handling_tons: 8000000
+
+  - name: "Chennai Port"
+    lat: 13.0827
+    lon: 80.2707
+    state: "Tamil Nadu"
+    type: "container"
+    cargo_handling_tons: 50000000
+
+  - name: "Visakhapatnam"
+    lat: 17.7119
+    lon: 83.2955
+    state: "Andhra Pradesh"
+    type: "container"
+    cargo_handling_tons: 65000000
+
+  - name: "Kolkata Port (Haldia)"
+    lat: 22.7056
+    lon: 88.3454
+    state: "West Bengal"
+    type: "container"
+    cargo_handling_tons: 55000000
+
+  - name: "Kochi Port"
+    lat: 9.9312
+    lon: 76.2399
+    state: "Kerala"
+    type: "general"
+    cargo_handling_tons: 35000000
+
+  - name: "New Mangalore"
+    lat: 15.4167
+    lon: 75.0633
+    state: "Karnataka"
+    type: "general"
+    cargo_handling_tons: 15000000
+
+  - name: "Tuticorin"
+    lat: 8.7475
+    lon: 78.1803
+    state: "Tamil Nadu"
+    type: "mineral"
+    cargo_handling_tons: 40000000
+
+# Major Industrial Hubs (factories/warehouses)
+industrial_hubs:
+  # Pune Region (Automobile, Engineering)
+  - name: "Chakan"
+    lat: 19.3109
+    lon: 73.7151
+    state: "Maharashtra"
+    industry: "Automobile Manufacturing"
+    capacity_tonnes: 500000
+
+  - name: " Pune Manesar"
+    lat: 28.4595
+    lon: 77.0266
+    state: "Haryana"
+    industry: "Automobile Manufacturing"
+    capacity_tonnes: 400000
+
+  # Chennai Region (Automobile, IT)
+  - name: "Chennai Sriperumbudur"
+    lat: 12.8347
+    lon: 80.2108
+    state: "Tamil Nadu"
+    industry: "Automobile Manufacturing"
+    capacity_tonnes: 600000
+
+  - name: "Chennai Peenya"
+    lat: 12.9500
+    lon: 80.2500
+    state: "Tamil Nadu"
+    industry: "Electronics Manufacturing"
+    capacity_tonnes: 200000
+
+  # Gurugram/NCR
+  - name: "Manesar"
+    lat: 28.4595
+    lon: 77.0266
+    state: "Haryana"
+    industry: "Automobile Manufacturing"
+    capacity_tonnes: 400000
+
+  - name: "Noida"
+    lat: 28.5355
+    lon: 77.3910
+    state: "Uttar Pradesh"
+    industry: "IT/Software"
+    capacity_tonnes: 150000
+
+  # Ahmedabad Region (Textiles, Chemicals)
+  - name: "Sanand"
+    lat: 23.0800
+    lon: 72.4500
+    state: "Gujarat"
+    industry: "Automobile Manufacturing"
+    capacity_tonnes: 300000
+
+  # Bengaluru Region (Electronics, Aerospace)
+  - name: "Bengaluru Peenya"
+    lat: 12.9500
+    lon: 77.5500
+    state: "Karnataka"
+    industry: "Electronics Manufacturing"
+    capacity_tonnes: 400000
+
+  - name: "Hosur"
+    lat: 12.8458
+    lon: 78.9522
+    state: "Tamil Nadu"
+    industry: "Automobile Components"
+    capacity_tonnes: 250000
+
+  # Delhi NCR Logistics
+  - name: "Bhiwandi"
+    lat: 19.2782
+    lon: 73.1250
+    state: "Maharashtra"
+    industry: "Logistics/Warehouse"
+    capacity_tonnes: 300000
+
+  # Hyderabad Region (Pharma, IT)
+  - name: "Hyderabad Industrial Area"
+    lat: 17.3850
+    lon: 78.3866
+    state: "Telangana"
+    industry: "Pharmaceuticals"
+    capacity_tonnes: 350000
+
+  # Kolkata Region
+  - name: "Kolkata Port Trust"
+    lat: 22.5726
+    lon: 88.3639
+    state: "West Bengal"
+    industry: "Logistics"
+    capacity_tonnes: 400000
+
+  # Nagpur Region
+  - name: "Nagpur Industrial Area"
+    lat: 21.1496
+    lon: 79.0864
+    state: "Maharashtra"
+    industry: "Textiles, Engineering"
+    capacity_tonnes: 200000
+
+  # Jaipur Region
+  - name: "Jaipur Industrial Area"
+    lat: 26.9124
+    lon: 75.7603
+    state: "Rajasthan"
+    industry: "Handicrafts, Electronics"
+    capacity_tonnes: 150000
+
+  # Lucknow Region
+  - name: "Lucknow Industrial Area"
+    lat: 26.8467
+    lon: 80.9462
+    state: "Uttar Pradesh"
+    industry: "Textiles, Leather"
+    capacity_tonnes: 180000
+
+# Product Categories (Indian Market Focus)
+product_categories:
+  - id: 1
+    name: "FMCG"
+    subcategories: ["Food & Beverages", "Personal Care", "Household Care"]
+    lead_time_days: 3
+
+  - id: 2
+    name: "Electronics"
+    subcategories: ["Mobile Phones", "Laptops", "TVs", "Appliances"]
+    lead_time_days: 14
+
+  - id: 3
+    name: "Apparel & Fashion"
+    subcategories: ["Men's Wear", "Women's Wear", "Footwear"]
+    lead_time_days: 10
+
+  - id: 4
+    name: "Pharmaceuticals"
+    subcategories: ["OTC Medicines", "Prescription Drugs", "Health Products"]
+    lead_time_days: 14
+
+  - id: 5
+    name: "Automotive Components"
+    subcategories: ["Engine Parts", "Chassis", "Electrical"]
+    lead_time_days: 21
+
+  - id: 6
+    name: "Groceries & Retail"
+    subcategories: ["Staples", "Fresh Produce", "Packaged Foods"]
+    lead_time_days: 2
+
+  - id: 7
+    name: "Home & Living"
+    subcategories: ["Furniture", "Electronics", "Decor"]
+    lead_time_days: 14
+
+  - id: 8
+    name: "Sports & Outdoors"
+    subcategories: ["Fitness", "Outdoor Gear", "Team Sports"]
+    lead_time_days: 10
+
+# Indian Festivals (affecting demand patterns)
+indian_festivals:
+  # Major festivals with expected demand impact
+  - name: "Diwali"
+    month: 10
+    week_number: 43
+    regions: ["all"]
+    demand_multiplier: 2.0
+    description: "Festival of Lights - peak retail season"
+
+  - name: "Dussehra"
+    month: 10
+    week_number: 40
+    regions: ["all"]
+    demand_multiplier: 1.5
+    description: "Victory of good over evil"
+
+  - name: "Navratri"
+    month: 10
+    week_number: 39
+    regions: ["West", "North"]
+    demand_multiplier: 1.4
+    description: "Nine nights of celebration"
+
+  - name: "Holi"
+    month: 3
+    week_number: 9
+    regions: ["North", "West", "Central"]
+    demand_multiplier: 1.3
+    description: "Festival of Colours"
+
+  - name: "Eid ul Fitr"
+    month: 5
+    week_number: 18
+    regions: ["all"]
+    demand_multiplier: 1.6
+    description: "End of Ramadan fasting"
+
+  - name: "Eid ul Adha"
+    month: 6
+    week_number: 24
+    regions: ["all"]
+    demand_multiplier: 1.5
+    description: "Festival of Sacrifice"
+
+  - name: "Ganesh Chaturthi"
+    month: 9
+    week_number: 36
+    regions: ["West", "South"]
+    demand_multiplier: 1.4
+    description: "Ganesha festival"
+
+  - name: "Pongal/Makar Sankranti"
+    month: 1
+    week_number: 1
+    regions: ["South"]
+    demand_multiplier: 1.2
+    description: " harvest festival"
+
+  - name: "Onam"
+    month: 8
+    week_number: 32
+    regions: ["South"]
+    demand_multiplier: 1.3
+    description: "Kerala harvest festival"
+
+  - name: "Christmas"
+    month: 12
+    week_number: 49
+    regions: ["all"]
+    demand_multiplier: 1.4
+    description: "Christmas celebrations"
+
+# Monsoon Impact Zones
+monsoon_zones:
+  - name: "Western Ghats"
+    states: ["Maharashtra", "Goa", "Karnataka", "Kerala", "Tamil Nadu"]
+    june_sep_impact: 0.8  # 20% demand reduction during monsoon
+
+  - name: "North-East Monsoon"
+    states: ["Tamil Nadu", "Kerala"]
+    oct_dec_impact: 0.7
+
+  - name: "Western India"
+    states: ["Gujarat", "Rajasthan", "Madhya Pradesh"]
+    june_sep_impact: 1.1  # 10% increase (agricultural demand)
+
+  - name: "Eastern India"
+    states: ["West Bengal", "Odisha", "Jharkhand", "Bihar"]
+    june_sep_impact: 0.9  # 10% reduction
+
+# Big Billion Days / Sale Events
+sale_events:
+  - name: "Big Billion Days"
+    festival: "Diwali"
+    start_week: 41
+    duration_weeks: 2
+    demand_spike: 1.8
+
+  - name: "Amazon Great Indian Festival"
+    festival: "Diwali"
+    start_week: 42
+    duration_weeks: 3
+    demand_spike: 1.7
+
+  - name: "Flipkart Big Billion Days"
+    festival: "Diwali"
+    start_week: 41
+    duration_weeks: 2
+    demand_spike: 1.75
+
+# Regional Growth Factors (baseline growth rate by region)
+regional_growth_factors:
+  North: 0.08    # 8% annual growth
+  South: 0.10    # 10% annual growth
+  East: 0.07     # 7% annual growth
+  West: 0.09     # 9% annual growth
+  Central: 0.06  # 6% annual growth
+  Northeast: 0.05  # 5% annual growth

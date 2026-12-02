@@ -1,36 +1,60 @@
 # Disruption Simulation Scenarios
+# Includes both generic and India-specific disruption scenarios
 
 # Scenario types (applied to TEST period only, no retraining)
 scenarios:
   factory_capacity:
-    description: "Factory capacity reduction propagated to dependent products"
-    severities: [0.20, 0.40, 0.60, 0.80]  # 20%, 40%, 60%, 80% reduction
+    description: "Factory capacity reduction (Chennai flood, Gujarat shutdown)"
+    severities: [0.20, 0.40, 0.60, 0.80]
 
   supply_link:
-    description: "Remove k% of supplier->factory edges"
-    severities: [0.10, 0.25, 0.40, 0.50]  # 10%, 25%, 40%, 50% edge removal
+    description: "Supply link interruption (road/rail disruption)"
+    severities: [0.10, 0.25, 0.40, 0.50]
 
   demand_shock:
-    description: "Spike or drop on selected products"
-    severities: [0.5, 1.0, 1.5, 2.0]  # 50%, 100%, 150%, 200% demand multiplier
-    types: ["spike", "drop"]  # up or down
+    description: "Sudden demand change"
+    severities: [0.5, 1.0, 1.5, 2.0]
+    types: ["spike", "drop"]
+
+  # India-specific scenarios
+  monsoon_flood:
+    description: "Monsoon flood affecting Western Ghats, Eastern India, North East"
+    severities: [0.15, 0.30, 0.45, 0.60]
+    regions: ["Western_Ghats", "Eastern_India", "North_East"]
+
+  port_strike:
+    description: "Port closure/strike (JNPT, Chennai, Mundra)"
+    severities: [0.50, 0.75, 0.90, 1.00]
+    ports: ["JNPT", "Chennai", "Mundra"]
+
+  regional_demand_drop:
+    description: "Regional economic slowdown"
+    severities: [0.10, 0.20, 0.30, 0.40]
+    regions: ["Eastern_India", "North_East"]
+
+  festival_demand_spike:
+    description: "Festival demand spike (Diwali, Eid, etc.)"
+    severities: [0.5, 1.0, 1.5, 2.0]
+    festival: "Diwali"
 
   combined:
-    description: "Combination of factory capacity + demand shock"
+    description: "Combination: factory capacity + demand shock / port strike + monsoon"
     factory_severities: [0.40, 0.60]
     demand_multipliers: [1.0, 1.5]
+    port_strike_severity: [0.50, 0.75]
+    monsoon_severity: [0.30, 0.50]
 
 # Graph construction parameters
 graph:
-  product_cooccurrence_window: 4  # weeks to look back for co-occurrence
-  same_category_distance: 1.0  # edge weight for same category
-  same_department_distance: 0.5  # edge weight for same department
+  product_cooccurrence_window: 4
+  same_category_distance: 1.0
+  same_department_distance: 0.5
   cooccurrence_weight: 0.3
 
 # Synthetic overlay generation
 synthetic_overlay:
-  products_per_factory: 8  # average products per factory
-  factories_per_supplier: 3  # average factories per supplier
+  products_per_factory: 8
+  factories_per_supplier: 3
   seed: 123
 
 # Random seeds for reproducibility
